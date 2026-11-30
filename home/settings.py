@@ -39,7 +39,13 @@ USE_CLOUDINARY = all(os.getenv(name, '').strip() for name in (
     'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET',
 ))
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "muhammad-adib51-yelloved.pws.cs.ui.ac.id", "cindy-olivia-yelloved.pws.cs.ui.ac.id",]
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "10.0.2.2",  # Android emulator -> host machine during local development.
+    "muhammad-adib51-yelloved.pws.cs.ui.ac.id",
+    "cindy-olivia-yelloved.pws.cs.ui.ac.id",
+]
 CSRF_TRUSTED_ORIGINS = [
     "https://muhammad-adib51-yelloved.pws.cs.ui.ac.id",
     "https://cindy-olivia-yelloved.pws.cs.ui.ac.id",
@@ -53,7 +59,9 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
+    'corsheaders',
     'rest_framework',
+    'rest_framework.authtoken',
     *(["cloudinary_storage"] if USE_CLOUDINARY else []),
     "django.contrib.staticfiles",
     *(["cloudinary"] if USE_CLOUDINARY else []),
@@ -70,6 +78,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     "whitenoise.middleware.WhiteNoiseMiddleware",
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -78,6 +87,26 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'home.urls'
+
+# Token auth is used by Flutter; session auth remains available for the web UI.
+# Keeping token auth first makes missing/invalid mobile credentials return 401.
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+}
+
+# Flutter Web runs in a browser and therefore needs CORS. Native Android/iOS
+# clients do not use CORS. Keep local development permissive and production
+# origins explicitly allow-listed through the PWS environment variables.
+CORS_ALLOW_ALL_ORIGINS = not PRODUCTION
+if PRODUCTION:
+    CORS_ALLOWED_ORIGINS = [
+        origin.strip()
+        for origin in os.getenv('CORS_ALLOWED_ORIGINS', '').split(',')
+        if origin.strip()
+    ]
 
 # Keep the built-in authentication views on routes that exist in this project.
 LOGIN_REDIRECT_URL = 'account_profile:profile'

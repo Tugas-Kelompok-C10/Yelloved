@@ -1,10 +1,13 @@
 from django.urls import path
+from rest_framework.authtoken import views as authtoken_views
 
 from . import api_views, views
 
 app_name = "wanted_board"
 
 urlpatterns = [
+    path("api/auth/token/", authtoken_views.obtain_auth_token, name="api_token_auth"),
+    path("api/auth/logout/", api_views.api_logout, name="api_logout"),
     path("api/", api_views.wanted_list, name="wanted_list_api"),
     path("api/create-options/", api_views.wanted_create_options, name="wanted_create_options_api"),
     path("api/<uuid:pk>/", api_views.wanted_detail, name="wanted_detail_api"),

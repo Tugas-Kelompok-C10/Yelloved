@@ -117,7 +117,7 @@ class WantedListApiTests(APITestCase):
             self.assertEqual(self.client.get(self.url, {key: "invalid"}).status_code, 400)
 
     def test_my_posts_requires_login_and_includes_only_own_posts(self):
-        self.assertEqual(self.client.get(self.url, {"mine": "true"}).status_code, 403)
+        self.assertEqual(self.client.get(self.url, {"mine": "true"}).status_code, 401)
         self.client.force_login(self.user)
         other = get_user_model().objects.create_user(username="other")
         WantedPost.objects.create(requester=other, title="Other post", budget=1)
@@ -128,11 +128,31 @@ class WantedListApiTests(APITestCase):
         self.assertEqual(self.client.get(self.url).json()[0]["title"], "Other post")
 
     def test_anonymous_users_cannot_write_or_get_create_options(self):
-        self.assertEqual(self.client.post(self.url, self.create_payload(), format="json").status_code, 403)
-        self.assertEqual(self.client.get(reverse("wanted_board:wanted_create_options_api")).status_code, 403)
+        self.assertEqual(self.client.post(self.url, self.create_payload(), format="json").status_code, 401)
+        self.assertEqual(self.client.get(reverse("wanted_board:wanted_create_options_api")).status_code, 401)
         for method in ("put", "patch", "delete"):
-            self.assertEqual(getattr(self.client, method)(self.detail_url(), {}, format="json").status_code, 403)
-        self.assertEqual(self.client.post(self.status_url(), {}, format="json").status_code, 403)
+            self.assertEqual(getattr(self.client, method)(self.detail_url(), {}, format="json").status_code, 401)
+        self.assertEqual(self.client.post(self.status_url(), {}, format="json").status_code, 401)
+
+    def test_token_login_authorizes_api_and_logout_revokes_token(self):
+        self.user.set_password("test-password")
+        self.user.save(update_fields=["password"])
+
+        token_response = self.client.post(
+            reverse("wanted_board:api_token_auth"),
+            {"username": self.user.username, "password": "test-password"},
+            format="json",
+        )
+        self.assertEqual(token_response.status_code, 200)
+        token = token_response.data["token"]
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertEqual(
+            self.client.post(reverse("wanted_board:api_logout")).status_code,
+            204,
+        )
+        self.assertEqual(self.client.get(self.url, {"mine": "true"}).status_code, 401)
 
     def test_owner_is_assigned_by_server_and_output_fields_are_not_writable(self):
         self.client.force_login(self.user)
