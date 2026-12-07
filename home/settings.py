@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -28,6 +29,10 @@ load_dotenv(BASE_DIR / ".env")
 # SECURITY WARNING: keep the secret key used in production secret!
 PRODUCTION = os.getenv('PRODUCTION', 'False').lower() == 'true'
 SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-local-development-only')
+if PRODUCTION and SECRET_KEY == 'django-insecure-local-development-only':
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured('SECRET_KEY must be configured in production.')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Development serves MEDIA_URL through home/urls.py; production needs its own media storage/server.
@@ -62,6 +67,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'rest_framework',
     'rest_framework.authtoken',
+    'knox',
     *(["cloudinary_storage"] if USE_CLOUDINARY else []),
     "django.contrib.staticfiles",
     *(["cloudinary"] if USE_CLOUDINARY else []),
@@ -88,13 +94,25 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'home.urls'
 
-# Token auth is used by Flutter; session auth remains available for the web UI.
-# Keeping token auth first makes missing/invalid mobile credentials return 401.
+# Hashed, expiring tokens are used by mobile; session auth remains for the web UI.
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'knox.auth.TokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.ScopedRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'auth_login': '5/minute',
+        'auth_register': '3/hour',
+    },
+}
+
+REST_KNOX = {
+    'TOKEN_TTL': timedelta(hours=12),
+    'TOKEN_LIMIT_PER_USER': 5,
+    'AUTO_REFRESH': False,
 }
 
 # Flutter Web runs in a browser and therefore needs CORS. Native Android/iOS
@@ -237,19 +255,15 @@ MIDTRANS_CLIENT_KEY = os.getenv("MIDTRANS_CLIENT_KEY", "")
 MIDTRANS_SERVER_KEY = os.getenv("MIDTRANS_SERVER_KEY", "")
 MIDTRANS_IS_PRODUCTION = False
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:51801",
-]
-
-CORS_ALLOWED_ORIGIN_REGEXES = [
+CORS_ALLOWED_ORIGIN_REGEXES = [] if PRODUCTION else [
     r"^http://localhost:\d+$",
     r"^http://127\.0\.0\.1:\d+$",
 ]
 
-
-REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
-        'rest_framework.authentication.SessionAuthentication',
-    ],
-}
+# PWS terminates TLS and forwards the original scheme in this header.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = PRODUCTION
+SESSION_COOKIE_SECURE = PRODUCTION
+CSRF_COOKIE_SECURE = PRODUCTION
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'

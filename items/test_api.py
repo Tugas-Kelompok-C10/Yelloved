@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
-from rest_framework.authtoken.models import Token
+from knox.models import AuthToken
 from rest_framework.test import APIClient, APITestCase
 
 from item_matching.models import ItemOffer
@@ -33,8 +33,8 @@ class ItemAPITests(APITestCase):
         cls.detail_url = reverse('items_api:item_detail', args=[cls.item.pk])
 
     def authenticate(self, user):
-        token, _ = Token.objects.get_or_create(user=user)
-        self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+        _, token = AuthToken.objects.create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {token}')
 
     def create_item(self, **changes):
         return Item.objects.create(**{**self.data, 'owner': self.owner, **changes})

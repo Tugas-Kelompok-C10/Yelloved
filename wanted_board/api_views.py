@@ -7,7 +7,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
-from rest_framework.authtoken.models import Token
+from knox.models import AuthToken
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import APIException, NotAuthenticated, PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
@@ -180,6 +180,6 @@ def wanted_status(request, pk):
 @permission_classes([IsAuthenticated])
 def api_logout(request):
     """Revoke the caller's token while leaving the browser session untouched."""
-    if isinstance(request.auth, Token):
+    if isinstance(request.auth, AuthToken):
         request.auth.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)

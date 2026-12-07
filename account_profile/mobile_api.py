@@ -6,9 +6,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import QueryDict
 from rest_framework import serializers, status
-from rest_framework.authentication import TokenAuthentication
+from knox.auth import TokenAuthentication
+from knox.models import AuthToken
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -20,88 +20,97 @@ User = get_user_model()
 
 
 class MobileRegisterSerializer(serializers.Serializer):
-    first_name = serializers.CharField(max_length=150, allow_blank=False)
-    email = serializers.EmailField(max_length=150)
-    password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
+    username = serializers.CharField(
+        max_length=User._meta.get_field("username").max_length,
+        validators=User._meta.get_field("username").validators,
+    )
+    password1 = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
+    password2 = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
 
-    def validate_email(self, value):
-        email = value.strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
-            raise serializers.ValidationError("Email is already registered.")
-        if User.objects.filter(username__iexact=email).exists():
-            raise serializers.ValidationError("Email cannot be used as a username.")
-        return email
+    def validate_username(self, value):
+        username = value.strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise serializers.ValidationError("A user with that username already exists.")
+        return username
 
-    def validate_password(self, value):
+    def validate(self, attrs):
+        if attrs["password1"] != attrs["password2"]:
+            raise serializers.ValidationError({"password2": ["The two password fields didn’t match."]})
+        candidate = User(username=attrs["username"])
         try:
-            validate_password(value)
+            validate_password(attrs["password1"], user=candidate)
         except DjangoValidationError as error:
-            raise serializers.ValidationError(list(error.messages))
-        return value
+            raise serializers.ValidationError({"password1": list(error.messages)})
+        return attrs
 
     @transaction.atomic
     def create(self, validated_data):
-        email = validated_data["email"]
         user = User.objects.create_user(
-            username=email,
-            email=email,
-            first_name=validated_data["first_name"].strip(),
-            password=validated_data["password"],
+            username=validated_data["username"],
+            password=validated_data["password1"],
         )
         Profile.objects.get_or_create(user=user)
         return user
 
 
 class MobileLoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    username = serializers.CharField(max_length=User._meta.get_field("username").max_length)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
 class MobileProfileUpdateSerializer(serializers.Serializer):
+    username = serializers.CharField(
+        max_length=User._meta.get_field("username").max_length,
+        required=False,
+        validators=User._meta.get_field("username").validators,
+    )
     first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    email = serializers.EmailField(required=False)
     phone_number = serializers.CharField(max_length=30, required=False, allow_blank=True)
     date_of_birth = serializers.DateField(required=False, allow_null=True)
     gender = serializers.ChoiceField(choices=Profile.GENDER_CHOICES, required=False, allow_blank=True)
 
-    def validate_email(self, value):
-        email = value.strip().lower()
-        if User.objects.filter(email__iexact=email).exclude(pk=self.context["request"].user.pk).exists():
-            raise serializers.ValidationError("Email is already in use.")
-        return email
+    def validate_username(self, value):
+        username = value.strip()
+        if User.objects.filter(username__iexact=username).exclude(pk=self.context["request"].user.pk).exists():
+            raise serializers.ValidationError("A user with that username already exists.")
+        return username
 
 
 class MobileRegisterView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_scope = "auth_register"
 
     def post(self, request):
         serializer = MobileRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key, "user": user_payload(user)}, status=status.HTTP_201_CREATED)
+        _, token = AuthToken.objects.create(user=user)
+        return Response({"token": token, "user": user_payload(user)}, status=status.HTTP_201_CREATED)
 
 
 class MobileLoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_scope = "auth_login"
 
     def post(self, request):
         serializer = MobileLoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data["email"].strip()
-        user_record = User.objects.filter(email__iexact=email).first()
-        if user_record is None:
-            user_record = User.objects.filter(username__iexact=email).first()
-        user = None
-        if user_record is not None:
-            user = authenticate(request=request._request, username=user_record.username,
-                                password=serializer.validated_data["password"])
+        user = authenticate(
+            request=request._request,
+            username=serializer.validated_data["username"].strip(),
+            password=serializer.validated_data["password"],
+        )
         if user is None:
-            return Response({"detail": "Email atau password salah."}, status=status.HTTP_400_BAD_REQUEST)
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key, "user": user_payload(user)})
+            return Response({"detail": "Username atau password salah."}, status=status.HTTP_400_BAD_REQUEST)
+        _, token = AuthToken.objects.create(user=user)
+        return Response({
+            "success": True,
+            "message": "Login berhasil.",
+            "token": token,
+            "user": user_payload(user),
+        })
 
 
 class MobileLogoutView(APIView):
@@ -109,7 +118,7 @@ class MobileLogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
+        request.auth.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -127,12 +136,13 @@ class MobileProfileView(APIView):
         serializer.is_valid(raise_exception=True)
         profile, _ = Profile.objects.get_or_create(user=request.user)
         data = serializer.validated_data
+        if "username" in data:
+            request.user.username = data["username"]
         if "first_name" in data:
             request.user.first_name = data["first_name"].strip()
-        if "email" in data:
-            request.user.email = data["email"]
-        if "first_name" in data or "email" in data:
-            request.user.save(update_fields=[field for field in ("first_name", "email") if field in data])
+        user_fields = [field for field in ("username", "first_name") if field in data]
+        if user_fields:
+            request.user.save(update_fields=user_fields)
         for field in ("phone_number", "date_of_birth", "gender"):
             if field in data:
                 setattr(profile, field, data[field])
@@ -152,6 +162,7 @@ class MobileAccountEndpoint(APIView):
         # TokenAuthentication has run before the handler method is called.
         django_request = request._request
         django_request.user = request.user
+        django_request.auth = request.auth
         if django_request.content_type == "application/json":
             django_request._body = json.dumps(request.data).encode("utf-8")
         else:
@@ -182,7 +193,6 @@ def user_payload(user):
         "id": user.pk,
         "username": user.username,
         "first_name": user.first_name,
-        "email": user.email,
     }
 
 
