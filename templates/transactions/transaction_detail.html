@@ -1,0 +1,212 @@
+
+{% extends 'base.html' %}
+{% load static %}
+
+{% block meta %}
+<title>Order Details | Yelloved</title>
+<link rel="stylesheet" href="{% static 'css/transaction_detail.css' %}">
+{% endblock meta %}
+
+{% block content %}
+<main class="detail-page">
+
+    <!-- Back Navigation -->
+    <a href="{% url 'transactions:transaction_history' %}" class="back-link">
+        <span>←</span> Back to My Orders
+    </a>
+
+    <section class="detail-container">
+
+        <!-- Header -->
+        <div class="detail-header">
+            <div>
+                <span class="eyebrow">TRANSACTION SUMMARY</span>
+                <h1>Order Details</h1>
+                <p class="order-id">
+                    Order ID: <strong>{{ order.order_id }}</strong>
+                </p>
+            </div>
+
+            <div class="order-date">
+                <span>Order Date</span>
+                <strong>{{ order.created_at|date:"d M Y, H:i" }}</strong>
+            </div>
+        </div>
+
+        <!-- Status -->
+        <section class="detail-section">
+            <h2>Order Status</h2>
+
+            <div class="status-grid">
+                <div class="status-card">
+                    <span class="status-label">Payment Status</span>
+                    <strong class="status-value status-{{ order.payment_status }}">
+                        {{ order.get_payment_status_display }}
+                    </strong>
+                </div>
+
+                <div class="status-card">
+                    <span class="status-label">Transaction Status</span>
+                    <strong class="status-value status-{{ order.transaction_status }}">
+                        {{ order.get_transaction_status_display }}
+                    </strong>
+                </div>
+            </div>
+        </section>
+
+        <!-- Products -->
+        <section class="detail-section">
+            <div class="section-heading">
+                <h2>Products</h2>
+                <span class="section-count">
+                    {{ order.quantity }} item{{ order.quantity|pluralize }}
+                </span>
+            </div>
+
+            {% if order_items %}
+                <div class="product-list">
+                    {% for order_item in order_items %}
+                        <div class="product-card">
+                            <div class="product-icon">♡</div>
+
+                            <div class="product-info">
+                                <strong class="product-name">
+                                    {% if order_item.item %}
+                                        {{ order_item.item.title }}
+                                    {% else %}
+                                        Item no longer available
+                                    {% endif %}
+                                </strong>
+
+                                <span class="product-seller">
+                                    Seller:
+                                    {% if order_item.seller %}
+                                        {{ order_item.seller.username }}
+                                    {% else %}
+                                        Seller unavailable
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="empty-message">
+                    Product information is unavailable.
+                </p>
+            {% endif %}
+
+            <div class="order-summary">
+                <div class="summary-row">
+                    <span>Item Name</span>
+                    <strong>{{ order.item_name }}</strong>
+                </div>
+
+                <div class="summary-row">
+                    <span>Quantity</span>
+                    <strong>{{ order.quantity }}</strong>
+                </div>
+
+                <div class="summary-total">
+                    <span>Total Payment</span>
+                    <strong>Rp {{ order.total_amount_display }}</strong>
+                </div>
+            </div>
+        </section>
+
+        <!-- Payment Information -->
+        <section class="detail-section">
+            <h2>Payment Information</h2>
+
+            <div class="information-card">
+                <div class="information-row">
+                    <span>Payment Method</span>
+                    <strong>{{ order.get_payment_method_display }}</strong>
+                </div>
+
+                {% if order.payment_method == "cod" %}
+                    <div class="information-row">
+                        <span>Meeting Location</span>
+                        <strong>
+                            {{ order.cod_meeting_location|default:"Not specified" }}
+                        </strong>
+                    </div>
+
+                    <div class="information-row">
+                        <span>Meeting Date</span>
+                        <strong>
+                            {% if order.cod_meeting_time %}
+                                {{ order.cod_meeting_time|date:"d M Y, H:i" }}
+                            {% else %}
+                                Not specified
+                            {% endif %}
+                        </strong>
+                    </div>
+                {% endif %}
+
+                {% if order.payment_method == "va" %}
+                    <div class="information-row">
+                        <span>Bank</span>
+                        <strong>{{ order.virtual_account_bank|upper }}</strong>
+                    </div>
+
+                    <div class="information-row">
+                        <span>Virtual Account Number</span>
+                        <strong class="account-number">
+                            {{ order.virtual_account_number|default:"Not available" }}
+                        </strong>
+                    </div>
+                {% endif %}
+
+                {% if order.payment_method == "qris" %}
+                    <div class="information-row">
+                        <span>QRIS Payment</span>
+                        {% if order.midtrans_qr_code_url %}
+                            <a href="{{ order.midtrans_qr_code_url }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="payment-link">
+                                View QR Code ↗
+                            </a>
+                        {% else %}
+                            <strong>Not available</strong>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- Shipping Address -->
+        <section class="detail-section">
+            <h2>Shipping Address</h2>
+
+            <div class="address-card">
+                <div class="address-icon">⌖</div>
+                <p>
+                    {{ order.shipping_address|default:"No shipping address available."|linebreaksbr }}
+                </p>
+            </div>
+        </section>
+
+        <!-- Actions -->
+        <div class="detail-actions">
+            <a href="{% url 'transactions:transaction_history' %}"
+               class="secondary-button">
+                Back to My Orders
+            </a>
+
+            {% if is_buyer and order.transaction_status == "pending" and order.payment_status == "pending" %}
+                <form method="post"
+                      action="{% url 'transactions:cancel_order' order.order_id %}"
+                      onsubmit="return confirm('Are you sure you want to cancel this order?');">
+                    {% csrf_token %}
+                    <button type="submit" class="cancel-button">
+                        Cancel Order
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+
+    </section>
+</main>
+{% endblock content %}

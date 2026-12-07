@@ -46,6 +46,14 @@ urlpatterns = [
         name="transaction_history",
     ),
 
+
+    path(
+        "detail/<str:order_id>/",
+        views.transaction_detail,
+        name="transaction_detail",
+    ),
+
+
     path(
         "app/",
         views.app_page,
