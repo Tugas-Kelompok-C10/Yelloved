@@ -48,7 +48,7 @@ urlpatterns = [
         mobile_api.mobile_endpoint(api.change_password_api),
         name="mobile_change_password",
     ),
-    path("api/login/", api.login_api, name="api_login"),
+    path("api/login/", mobile_api.MobileLoginView.as_view(), name="api_login"),
     path("api/profile/", api.profile_api, name="api_profile"),
     path("api/profile/photo/", api.profile_photo_api, name="api_profile_photo"),
     path("api/addresses/", api.addresses_api, name="api_addresses"),

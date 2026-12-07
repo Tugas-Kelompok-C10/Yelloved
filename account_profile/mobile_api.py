@@ -6,9 +6,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import QueryDict
 from rest_framework import serializers, status
-from rest_framework.authentication import TokenAuthentication
+from knox.auth import TokenAuthentication
+from knox.models import AuthToken
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -79,18 +79,20 @@ class MobileProfileUpdateSerializer(serializers.Serializer):
 class MobileRegisterView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_scope = "auth_register"
 
     def post(self, request):
         serializer = MobileRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key, "user": user_payload(user)}, status=status.HTTP_201_CREATED)
+        _, token = AuthToken.objects.create(user=user)
+        return Response({"token": token, "user": user_payload(user)}, status=status.HTTP_201_CREATED)
 
 
 class MobileLoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_scope = "auth_login"
 
     def post(self, request):
         serializer = MobileLoginSerializer(data=request.data)
@@ -102,8 +104,13 @@ class MobileLoginView(APIView):
         )
         if user is None:
             return Response({"detail": "Username atau password salah."}, status=status.HTTP_400_BAD_REQUEST)
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key, "user": user_payload(user)})
+        _, token = AuthToken.objects.create(user=user)
+        return Response({
+            "success": True,
+            "message": "Login berhasil.",
+            "token": token,
+            "user": user_payload(user),
+        })
 
 
 class MobileLogoutView(APIView):
@@ -111,7 +118,7 @@ class MobileLogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
+        request.auth.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -155,6 +162,7 @@ class MobileAccountEndpoint(APIView):
         # TokenAuthentication has run before the handler method is called.
         django_request = request._request
         django_request.user = request.user
+        django_request.auth = request.auth
         if django_request.content_type == "application/json":
             django_request._body = json.dumps(request.data).encode("utf-8")
         else:
