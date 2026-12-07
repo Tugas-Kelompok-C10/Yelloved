@@ -69,11 +69,12 @@
                 </nav>
             </header>
 
-
             {% if transactions %}
                 <section class="orders-list">
+
                     {% for transaction in transactions %}
                         <article class="order-card">
+
                             {% if active_type != 'sold' and transaction.transaction_status == 'pending' and transaction.payment_status == 'pending' %}
                                 {% if transaction.payment_method == 'qris' or transaction.payment_method == 'va' %}
                                     <a
@@ -83,6 +84,7 @@
                                     >
                                 {% endif %}
                             {% endif %}
+
                             <!-- Header pesanan -->
                             <div class="order-card-top">
                                 <div class="order-reference">
@@ -90,7 +92,16 @@
 
                                     <div>
                                         <span class="order-label">Order ID</span>
-                                        <strong>{{ transaction.order_id }}</strong>
+
+                                        <!-- Link menuju Transaction Detail -->
+                                        <a
+                                            href="{% url 'transactions:transaction_detail' transaction.order_id %}"
+                                            class="order-detail-link"
+                                            style="color: inherit; text-decoration: none;"
+                                            aria-label="View details for order {{ transaction.order_id }}"
+                                        >
+                                            <strong>{{ transaction.order_id }}</strong>
+                                        </a>
                                     </div>
                                 </div>
 
@@ -101,19 +112,18 @@
 
                             <!-- Informasi pesanan -->
                             <div class="order-card-body">
-                                
-                            {% if transaction.history_item %}
-                                <div class="order-product-placeholder order-product-photo">
-                                    <img
-                                        src="{{ transaction.history_item.display_image_url }}"
-                                        alt="{{ transaction.item_name }}"
-                                        loading="lazy"
-                                    >
-                                </div>
-                            {% else %}
-                                <div class="order-product-placeholder" aria-hidden="true">♧</div>
-                            {% endif %}
 
+                                {% if transaction.history_item %}
+                                    <div class="order-product-placeholder order-product-photo">
+                                        <img
+                                            src="{{ transaction.history_item.display_image_url }}"
+                                            alt="{{ transaction.item_name }}"
+                                            loading="lazy"
+                                        >
+                                    </div>
+                                {% else %}
+                                    <div class="order-product-placeholder" aria-hidden="true">♧</div>
+                                {% endif %}
 
                                 <div class="order-product-info">
                                     <h2>{{ transaction.item_name }}</h2>
@@ -131,11 +141,13 @@
                                         </span>
                                     </div>
                                 </div>
+
                                 {% if active_type != 'sold' and transaction.transaction_status == 'pending' and transaction.payment_status == 'pending' %}
                                     {% if transaction.payment_method == 'qris' or transaction.payment_method == 'va' %}
                                         </a>
                                     {% endif %}
                                 {% endif %}
+
                                 <div class="order-total">
                                     <span>Total Amount</span>
                                     <strong>
@@ -144,15 +156,35 @@
                                 </div>
                             </div>
 
-                            
-                            
                             <!-- Footer dan aksi pesanan -->
                             <div class="order-card-footer">
                                 <span>Thank you for choosing Yelloved.</span>
-                                {% if transaction.review_submitted %}<span class="order-review-status">Review submitted</span>{% elif transaction.can_review %}<a class="order-cancel-button" style="text-decoration: none;" href="{% url 'account_profile:reviews' %}?order={{ transaction.pk }}">Leave a review</a>{% endif %}
+
+                                {% if transaction.review_submitted %}
+                                    <span class="order-review-status">
+                                        Review submitted
+                                    </span>
+                                {% elif transaction.can_review %}
+                                    <a
+                                        class="order-cancel-button"
+                                        style="text-decoration: none;"
+                                        href="{% url 'account_profile:reviews' %}?order={{ transaction.pk }}"
+                                    >
+                                        Leave a review
+                                    </a>
+                                {% endif %}
 
                                 <div class="order-card-actions">
-                                    {% if transaction.accepted_offer_id %}<a class="order-continue-payment" href="{% url 'transactions:wanted_detail' transaction.order_id %}">Continue to Transaction</a>{% endif %}
+
+                                    {% if transaction.accepted_offer_id %}
+                                        <a
+                                            class="order-continue-payment"
+                                            href="{% url 'transactions:wanted_detail' transaction.order_id %}"
+                                        >
+                                            Continue to Transaction
+                                        </a>
+                                    {% endif %}
+
                                     {% if active_type != 'sold' and transaction.transaction_status == 'pending' and transaction.payment_status == 'pending' %}
 
                                         {% if transaction.payment_method == 'qris' or transaction.payment_method == 'va' %}
@@ -178,13 +210,13 @@
                                         </form>
 
                                     {% endif %}
+
                                 </div>
                             </div>
 
-
-
                         </article>
                     {% endfor %}
+
                 </section>
 
             {% else %}
@@ -213,7 +245,7 @@
 
                     {% else %}
                         <h2>No Orders Yet</h2>
-                        <p>Your purchased items will appear here.</p>
+                        <p>Your purchased orders will appear here.</p>
                     {% endif %}
                 </section>
             {% endif %}
