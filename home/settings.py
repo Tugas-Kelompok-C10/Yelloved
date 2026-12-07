@@ -236,3 +236,14 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 MIDTRANS_CLIENT_KEY = os.getenv("MIDTRANS_CLIENT_KEY", "")
 MIDTRANS_SERVER_KEY = os.getenv("MIDTRANS_SERVER_KEY", "")
 MIDTRANS_IS_PRODUCTION = False
+
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:51801",
+]
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+}
