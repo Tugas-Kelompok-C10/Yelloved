@@ -1,12 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import api_views, views
 
 app_name = 'item_matching'
 
 urlpatterns = [
     path('', views.dashboard, name='dashboard'),
     path('preview/', views.activity_preview, name='activity_preview'),
+    path('api/wanted/<uuid:wanted_id>/send-offer/', api_views.mobile_photo_offer_create, name='mobile_photo_offer_create'),
     path('wanted/<uuid:wanted_id>/send-offer/', views.photo_offer_create, name='photo_offer_create'),
     path('item/<int:item_id>/request/', views.request_create, name='request_create'),
     path('item/<int:item_id>/matches/', views.item_suggestions, name='item_suggestions'),

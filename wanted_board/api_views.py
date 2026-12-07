@@ -7,8 +7,8 @@ from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
-from rest_framework.authentication import SessionAuthentication
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.authtoken.models import Token
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import APIException, NotAuthenticated, PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
@@ -42,7 +42,6 @@ def check_revision(post, revision):
 
 @ensure_csrf_cookie
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsAuthenticated])
 def wanted_create_options(request):
     """Fetch once when opening a new create form; keep the token for retries."""
@@ -56,7 +55,6 @@ def wanted_create_options(request):
 
 
 @api_view(["GET", "HEAD", "POST"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsAuthenticatedOrReadOnly])
 def wanted_list(request):
     """Read stored posts or create one. No external API is fetched here."""
@@ -121,7 +119,6 @@ def wanted_list(request):
 
 
 @api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsAuthenticatedOrReadOnly])
 def wanted_detail(request, pk):
     if request.method in ("GET", "HEAD"):
@@ -158,7 +155,6 @@ def wanted_detail(request, pk):
 
 
 @api_view(["POST"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsAuthenticated])
 def wanted_status(request, pk):
     """Owner status changes; matching/completion stays in the transaction flow."""
@@ -178,3 +174,12 @@ def wanted_status(request, pk):
         post.status = new_status
         post.save(update_fields=["status", "updated_at"])
         return Response(WantedPostSerializer(post).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def api_logout(request):
+    """Revoke the caller's token while leaving the browser session untouched."""
+    if isinstance(request.auth, Token):
+        request.auth.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
