@@ -255,10 +255,15 @@ MIDTRANS_CLIENT_KEY = os.getenv("MIDTRANS_CLIENT_KEY", "")
 MIDTRANS_SERVER_KEY = os.getenv("MIDTRANS_SERVER_KEY", "")
 MIDTRANS_IS_PRODUCTION = False
 
-CORS_ALLOWED_ORIGIN_REGEXES = [] if PRODUCTION else [
+# Flutter Web picks a random port on every `flutter run`. Local development
+# always accepts any localhost port; production does so only when
+# CORS_ALLOW_LOCALHOST=true is set, so a deployed backend can serve a Flutter
+# Web app running on a developer's machine.
+CORS_ALLOW_LOCALHOST = os.getenv('CORS_ALLOW_LOCALHOST', 'False').lower() == 'true'
+CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://localhost:\d+$",
     r"^http://127\.0\.0\.1:\d+$",
-]
+] if (not PRODUCTION or CORS_ALLOW_LOCALHOST) else []
 
 # PWS terminates TLS and forwards the original scheme in this header.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
