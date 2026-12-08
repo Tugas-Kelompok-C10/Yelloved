@@ -79,7 +79,10 @@ class ItemAPITests(APITestCase):
     def test_detail_is_public_and_exposes_only_catalogue_fields(self):
         response = self.client.get(self.detail_url)
         self.assertEqual(response.status_code, 200)
-        self.assert_public_item(response.json())
+        payload = response.json()
+        self.assertEqual(payload.pop('seller_id'), self.owner.pk)
+        self.assertIs(payload.pop('accepts_offers'), True)
+        self.assert_public_item(payload)
 
     def test_hidden_and_missing_details_return_404(self):
         sold = self.create_item(status=Item.Status.SOLD)

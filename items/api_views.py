@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from .forms import ItemFilterForm
 from .models import Item
-from .serializers import ItemSerializer, ItemWriteSerializer
+from .serializers import ItemDetailSerializer, ItemSerializer, ItemWriteSerializer
 
 
 class ItemOwnerOrReadOnly(IsAuthenticatedOrReadOnly):
@@ -65,6 +65,7 @@ class ItemListView(ListModelMixin, ItemAPIView):
 
 
 class ItemDetailView(RetrieveModelMixin, ItemAPIView):
+    serializer_class = ItemDetailSerializer
     permission_classes = [ItemOwnerOrReadOnly]
 
     def get_queryset(self):
@@ -80,7 +81,7 @@ class ItemDetailView(RetrieveModelMixin, ItemAPIView):
         serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         item = serializer.save()
-        return Response(ItemSerializer(item).data)
+        return Response(ItemDetailSerializer(item).data)
 
     def delete(self, request, *args, **kwargs):
         try:

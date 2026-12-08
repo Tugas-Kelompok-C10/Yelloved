@@ -20,6 +20,18 @@ class ItemSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class ItemDetailSerializer(ItemSerializer):
+    seller_id = serializers.IntegerField(source='owner_id', read_only=True)
+    accepts_offers = serializers.SerializerMethodField()
+
+    class Meta(ItemSerializer.Meta):
+        fields = ItemSerializer.Meta.fields + ('seller_id', 'accepts_offers')
+
+    def get_accepts_offers(self, item):
+        return (item.owner_id is not None and item.source == 'user'
+                and item.status == Item.Status.AVAILABLE)
+
+
 class ItemWriteSerializer(serializers.ModelSerializer):
     images = serializers.ListField(child=serializers.FileField(), required=False, write_only=True)
 
