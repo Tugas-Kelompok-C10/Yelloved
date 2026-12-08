@@ -191,13 +191,18 @@ def address_list_api(request):
 # POST: Checkout menggunakan metode COD
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@db_transaction.atomic
 def checkout_cod_api(request):
+    direct_id = request.data.get("item_id")
     cart_item_ids = request.data.get("cart_item_ids")
     meeting_location = request.data.get("cod_meeting_location", "").strip()
     meeting_time_raw = request.data.get("cod_meeting_time", "").strip()
 
     # Validasi daftar item
-    if (
+    if direct_id is not None:
+        if type(direct_id) is not int or direct_id < 1 or cart_item_ids is not None:
+            return Response({"message": "Choose one listing for direct checkout."}, status=400)
+    elif (
         not isinstance(cart_item_ids, list)
         or not cart_item_ids
         or any(
@@ -230,30 +235,28 @@ def checkout_cod_api(request):
             timezone.get_current_timezone()
         )
 
-    # Ambil item yang dipilih milik pengguna
-    cart_entries = list(
-        CartItem.objects
-        .filter(
-            user=request.user,
-            id__in=cart_item_ids
-        )
-        .select_related("item")
-    )
+    if direct_id is not None:
+        items = [get_object_or_404(Item.objects.select_for_update(), pk=direct_id)]
+        if TransactionItem.objects.filter(
+            item_id=direct_id, transaction__buyer=request.user,
+            transaction__transaction_status="pending",
+        ).exists():
+            return Response({"message": "You already have a pending order for this item."}, status=409)
+    else:
+        cart_entries = CartItem.objects.filter(user=request.user, id__in=cart_item_ids)
+        items = list(Item.objects.select_for_update().filter(
+            pk__in=cart_entries.values("item_id"),
+        ).order_by("pk"))
+        if len(items) != len(cart_item_ids):
+            return Response({"message": "Ada item keranjang yang tidak ditemukan."}, status=400)
 
-    if len(cart_entries) != len(cart_item_ids):
-        return Response({
-            "message": "Ada item keranjang yang tidak ditemukan."
-        }, status=status.HTTP_400_BAD_REQUEST)
-
-    # Validasi kelayakan setiap barang
-    for entry in cart_entries:
-        item = entry.item
-
+    for item in items:
         if (
             item.owner_id == request.user.id
             or item.status != Item.Status.AVAILABLE
             or item.listing_type != Item.ListingType.SALE
             or item.price is None
+            or (direct_id is not None and item.currency != "IDR")
         ):
             return Response({
                 "message": f"Barang '{item.title}' sudah tidak bisa dibeli."
@@ -261,12 +264,12 @@ def checkout_cod_api(request):
 
     # Setiap listing preloved hanya satu unit
     total = sum(
-        (entry.item.price for entry in cart_entries),
+        (item.price for item in items),
         start=0
     )
 
     item_names = ", ".join(
-        entry.item.title for entry in cart_entries
+        item.title for item in items
     )[:255]
 
     try:
@@ -275,7 +278,7 @@ def checkout_cod_api(request):
                 order_id=f"COD-{uuid.uuid4().hex[:16].upper()}",
                 buyer=request.user,
                 item_name=item_names,
-                quantity=len(cart_entries),
+                quantity=len(items),
                 total_amount=total,
                 payment_method="cod",
                 cod_meeting_location=meeting_location,
@@ -289,17 +292,14 @@ def checkout_cod_api(request):
             TransactionItem.objects.bulk_create([
                 TransactionItem(
                     transaction=order,
-                    item=entry.item,
-                    seller_id=entry.item.owner_id
+                    item=item,
+                    seller_id=item.owner_id
                 )
-                for entry in cart_entries
+                for item in items
             ])
 
-            # Hapus hanya item yang berhasil di-checkout
-            CartItem.objects.filter(
-                user=request.user,
-                id__in=cart_item_ids
-            ).delete()
+            if direct_id is None:
+                cart_entries.delete()
 
     except Exception:
         return Response({
