@@ -20,33 +20,18 @@ jobs:
 
     - name: Push to PWS
       env:
-        PWS_URL: https://pws.cs.ui.ac.id/muhammad.adib51/yelloved
-        PWS_USERNAME: ${{ secrets.PWS_USERNAME }}
-        PWS_PASSWORD: ${{ secrets.PWS_PASSWORD }}
+        PWS_URL: ${{ secrets.PWS_URL }}
       run: |
           # Get current branch name
           current_branch=$(git branch --show-current)
           echo "Current branch: $current_branch"
 
-          if [[ -z "$PWS_USERNAME" || -z "$PWS_PASSWORD" ]]; then
-            echo "Set PWS_USERNAME and PWS_PASSWORD in GitHub Actions secrets using the new project's credentials."
+          # Push current branch to PWS main branch
+          if [[ -z "$PWS_URL" ]]; then
+            echo "Update the PWS_URL GitHub Actions secret with the new project's PWS push URL and credentials."
             exit 1
           fi
-
-          cat > "$RUNNER_TEMP/pws-askpass" <<'ASKPASS'
-          #!/bin/sh
-          case "$1" in
-            *Username*) printf '%s\n' "$PWS_USERNAME" ;;
-            *Password*) printf '%s\n' "$PWS_PASSWORD" ;;
-            *) exit 1 ;;
-          esac
-          ASKPASS
-          chmod 700 "$RUNNER_TEMP/pws-askpass"
-          export GIT_ASKPASS="$RUNNER_TEMP/pws-askpass"
-          export GIT_TERMINAL_PROMPT=0
-
-          # Push current branch to PWS main branch
-          push_output=$(git push $PWS_URL $current_branch:main 2>&1)
+          push_output=$(git push "$PWS_URL" "$current_branch:main" 2>&1)
           if [[ $? -ne 0 ]]; then
             echo "Push failed with output: $push_output"
             echo "Error: Unable to push changes. Please check the error message above and resolve any conflicts manually."
