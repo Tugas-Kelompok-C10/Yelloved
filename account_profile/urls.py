@@ -13,6 +13,9 @@ urlpatterns = [
     path("api/mobile/login/", mobile_api.MobileLoginView.as_view(), name="mobile_login"),
     path("api/mobile/logout/", mobile_api.MobileLogoutView.as_view(), name="mobile_logout"),
     path("api/mobile/profile/", mobile_api.MobileProfileView.as_view(), name="mobile_profile"),
+    path("api/mobile/profile/items/", mobile_api.MobileProfileItemsView.as_view(), name="mobile_profile_items"),
+    path("api/mobile/profile/favorites/", mobile_api.MobileProfileFavoritesView.as_view(), name="mobile_profile_favorites"),
+    path("api/mobile/profile/reviews/", mobile_api.MobileProfileReviewsView.as_view(), name="mobile_profile_reviews"),
     path(
         "api/mobile/profile/photo/",
         mobile_api.mobile_endpoint(api.profile_photo_api),

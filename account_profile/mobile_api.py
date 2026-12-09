@@ -14,6 +14,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Profile
+from .review_data import received_reviews, review_summary
+from items.models import Item
+from items.serializers import ItemSerializer
 
 
 User = get_user_model()
@@ -148,6 +151,46 @@ class MobileProfileView(APIView):
                 setattr(profile, field, data[field])
         profile.save()
         return Response(profile_payload(request, profile))
+
+
+class MobileProfileItemsView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        items = Item.objects.filter(owner=request.user, source="user").prefetch_related("images")
+        return Response({"results": ItemSerializer(items, many=True).data})
+
+
+class MobileProfileFavoritesView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        items = Item.objects.filter(liked_by=request.user).prefetch_related("images")
+        return Response({"results": ItemSerializer(items, many=True).data})
+
+
+class MobileProfileReviewsView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        stats = review_summary(request.user)
+        score = stats["review_score"]
+        return Response({
+            "review_score": float(score) if score is not None else None,
+            "review_count": stats["review_count"],
+            "reviews": [
+                {
+                    "reviewer": review.reviewer.username,
+                    "rating": review.rating,
+                    "comment": review.comment,
+                    "created_at": review.created_at.isoformat(),
+                }
+                for review in received_reviews(request.user)
+            ],
+        })
 
 
 class MobileAccountEndpoint(APIView):
