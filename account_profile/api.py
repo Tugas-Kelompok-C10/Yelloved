@@ -3,8 +3,8 @@
 import json
 from functools import wraps
 from django.contrib.auth import authenticate
+from knox.models import AuthToken
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.authtoken.models import Token
 
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
@@ -269,7 +269,9 @@ def change_password_api(request):
     if not form.is_valid():
         return JsonResponse({"errors": form_errors(form)}, status=400)
     user = form.save()
-    update_session_auth_hash(request, user)
+    AuthToken.objects.filter(user=user).delete()
+    if getattr(request, "session", None) and request.session.get("_auth_user_id") == str(user.pk):
+        update_session_auth_hash(request, user)
     return JsonResponse({"message": "Password updated successfully."})
 
 @csrf_exempt
@@ -304,12 +306,12 @@ def login_api(request):
             "message": "Username atau password salah."
         }, status=401)
 
-    token, created = Token.objects.get_or_create(user=user)
+    _, token = AuthToken.objects.create(user=user)
 
     return JsonResponse({
         "success": True,
         "message": "Login berhasil.",
-        "token": token.key,
+        "token": token,
         "user": {
             "id": user.id,
             "username": user.username,
