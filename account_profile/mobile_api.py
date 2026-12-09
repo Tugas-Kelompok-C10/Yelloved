@@ -14,6 +14,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Profile
+from .review_data import received_reviews, review_summary
+from items.models import Item
+from items.serializers import ItemSerializer
 
 
 User = get_user_model()
@@ -65,6 +68,7 @@ class MobileProfileUpdateSerializer(serializers.Serializer):
         validators=User._meta.get_field("username").validators,
     )
     first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
     phone_number = serializers.CharField(max_length=30, required=False, allow_blank=True)
     date_of_birth = serializers.DateField(required=False, allow_null=True)
     gender = serializers.ChoiceField(choices=Profile.GENDER_CHOICES, required=False, allow_blank=True)
@@ -74,6 +78,12 @@ class MobileProfileUpdateSerializer(serializers.Serializer):
         if User.objects.filter(username__iexact=username).exclude(pk=self.context["request"].user.pk).exists():
             raise serializers.ValidationError("A user with that username already exists.")
         return username
+
+    def validate_email(self, value):
+        email = value.strip()
+        if email and User.objects.filter(email__iexact=email).exclude(pk=self.context["request"].user.pk).exists():
+            raise serializers.ValidationError("Email ini sudah digunakan, silahkan memakai email lain")
+        return email
 
 
 class MobileRegisterView(APIView):
@@ -140,7 +150,9 @@ class MobileProfileView(APIView):
             request.user.username = data["username"]
         if "first_name" in data:
             request.user.first_name = data["first_name"].strip()
-        user_fields = [field for field in ("username", "first_name") if field in data]
+        if "email" in data:
+            request.user.email = data["email"]
+        user_fields = [field for field in ("username", "first_name", "email") if field in data]
         if user_fields:
             request.user.save(update_fields=user_fields)
         for field in ("phone_number", "date_of_birth", "gender"):
@@ -148,6 +160,46 @@ class MobileProfileView(APIView):
                 setattr(profile, field, data[field])
         profile.save()
         return Response(profile_payload(request, profile))
+
+
+class MobileProfileItemsView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        items = Item.objects.filter(owner=request.user, source="user").prefetch_related("images")
+        return Response({"results": ItemSerializer(items, many=True).data})
+
+
+class MobileProfileFavoritesView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        items = Item.objects.filter(liked_by=request.user).prefetch_related("images")
+        return Response({"results": ItemSerializer(items, many=True).data})
+
+
+class MobileProfileReviewsView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        stats = review_summary(request.user)
+        score = stats["review_score"]
+        return Response({
+            "review_score": float(score) if score is not None else None,
+            "review_count": stats["review_count"],
+            "reviews": [
+                {
+                    "reviewer": review.reviewer.username,
+                    "rating": review.rating,
+                    "comment": review.comment,
+                    "created_at": review.created_at.isoformat(),
+                }
+                for review in received_reviews(request.user)
+            ],
+        })
 
 
 class MobileAccountEndpoint(APIView):
@@ -185,7 +237,7 @@ class MobileAccountEndpoint(APIView):
 
 
 def mobile_endpoint(endpoint):
-    return type(f"Mobile{endpoint.__name__}", (MobileAccountEndpoint,), {"endpoint": endpoint}).as_view()
+    return type(f"Mobile{endpoint.__name__}", (MobileAccountEndpoint,), {"endpoint": staticmethod(endpoint)}).as_view()
 
 
 def user_payload(user):
@@ -193,6 +245,7 @@ def user_payload(user):
         "id": user.pk,
         "username": user.username,
         "first_name": user.first_name,
+        "email": user.email,
     }
 
 

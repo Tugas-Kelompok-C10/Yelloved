@@ -18,6 +18,17 @@ from .rate_limits import MessageRateLimited, check_message_limit, locked_send_qu
 from .views import _conversation_list, _entry, _pair, _valid_uuid
 
 
+def _conversation_data(row):
+    return {
+        "id": str(row["id"]),
+        "peer_id": row["peer"].pk,
+        "name": row["peer"].get_full_name() or row["peer"].username,
+        "preview": row["preview"][:80],
+        "unread": row["unread"],
+        "updated_at": row["recent_at"].isoformat(),
+    }
+
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def conversation_list(request):
@@ -39,10 +50,7 @@ def conversation_list(request):
     rows = rows[:50]
     next_cursor = signing.dumps({"user": request.user.pk, "stamp": rows[-1]["recent_at"].isoformat(),
                                  "id": str(rows[-1]["id"])}, salt="chat.inbox") if more else None
-    return Response({"conversations": [{"id": str(row["id"]), "peer_id": row["peer"].pk,
-        "name": row["peer"].get_full_name() or row["peer"].username, "preview": row["preview"][:80],
-        "unread": row["unread"], "updated_at": row["recent_at"].isoformat()}
-        for row in rows], "next_cursor": next_cursor})
+    return Response({"conversations": [_conversation_data(row) for row in rows], "next_cursor": next_cursor})
 
 
 @api_view(["POST"])
@@ -51,9 +59,23 @@ def start_conversation(request):
     peer_id = request.data.get("peer_id")
     peer = get_object_or_404(get_user_model().objects.filter(is_active=True).exclude(pk=request.user.pk), pk=peer_id)
     conversation, _ = Conversation.objects.get_or_create(**_pair(request.user, peer))
-    return Response({"id": str(conversation.pk), "peer_id": peer.pk,
-        "name": peer.get_full_name() or peer.username, "preview": "", "unread": 0,
-        "updated_at": conversation.created_at.isoformat()})
+    latest = conversation.messages.order_by("-created_at", "-pk").first()
+    preview = ""
+    if latest:
+        preview = latest.body or (
+            f"Attachment: {latest.attachment_name}"
+            if latest.attachment_name
+            else "Message deleted."
+        )
+    row = {
+        "id": conversation.pk,
+        "peer": peer,
+        "preview": preview,
+        "unread": conversation.messages.filter(read_at__isnull=True, deleted_at__isnull=True)
+            .exclude(sender=request.user).count(),
+        "recent_at": latest.created_at if latest else conversation.created_at,
+    }
+    return Response(_conversation_data(row))
 
 
 @api_view(["GET", "POST"])
