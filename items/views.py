@@ -15,7 +15,11 @@ from .models import Item
 
 def catalog(request):
     form = ItemFilterForm(request.GET)
-    queryset = with_favorites(Item.objects.prefetch_related('images'), request.user)
+    # Sold and unavailable listings are not purchasable catalogue entries.
+    queryset = with_favorites(
+        Item.objects.filter(status=Item.Status.AVAILABLE).prefetch_related('images'),
+        request.user,
+    )
     if form.is_valid():
         data = form.cleaned_data
         if data['q']:
