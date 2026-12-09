@@ -1023,11 +1023,16 @@ def checkout_success(request, order_id):
             transaction_status="pending",
         )
 
-        updated_count = orders.update(
-            transaction_status="completed",
-            payment_status="paid",
-            updated_at=timezone.now(),
-        )
+        with db_transaction.atomic():
+            order = orders.select_for_update().first()
+            updated_count = 0
+            if order:
+                updated_count = orders.update(
+                    transaction_status="completed",
+                    payment_status="paid",
+                    updated_at=timezone.now(),
+                )
+                mark_order_items_sold(order)
 
         if updated_count == 0:
             raise Http404("")
@@ -2284,6 +2289,16 @@ def transaction_detail(request, order_id):
 
 
 
+def mark_order_items_sold(order):
+    """Mark purchased listings sold once their payment is confirmed."""
+    item_ids = list(
+        order.review_items.exclude(item_id__isnull=True).values_list("item_id", flat=True)
+    )
+    if item_ids:
+        items = Item.objects.select_for_update().filter(pk__in=item_ids)
+        items.exclude(status=Item.Status.SOLD).update(status=Item.Status.SOLD)
+
+
 def apply_midtrans_status(order, data):
     """
     Menerapkan status transaksi Midtrans yang sudah diverifikasi
@@ -2360,13 +2375,14 @@ def apply_midtrans_status(order, data):
         )
     ):
 
-        order.payment_status = "paid"
-        order.transaction_status = "completed"
-
-        update_fields.update({
-            "payment_status",
-            "transaction_status",
-        })
+        with db_transaction.atomic():
+            order = Transaction.objects.select_for_update().get(pk=order.pk)
+            order.payment_status = "paid"
+            order.transaction_status = "completed"
+            order.midtrans_transaction_id = transaction_id or order.midtrans_transaction_id
+            order.save(update_fields=["payment_status", "transaction_status", "midtrans_transaction_id", "updated_at"])
+            mark_order_items_sold(order)
+        return
 
     # Pembayaran kedaluwarsa.
     elif status == "expire":
