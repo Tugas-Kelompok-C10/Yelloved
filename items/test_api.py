@@ -36,6 +36,26 @@ class ItemAPITests(APITestCase):
         token, _ = Token.objects.get_or_create(user=user)
         self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
 
+    def test_item_favorite_requires_login_and_updates_only_current_account(self):
+        url = reverse('items_api:item_favorite', args=[self.item.pk])
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.client.put(url, {'is_favorited': True}, format='json').status_code, 401)
+
+        self.authenticate(self.other)
+        self.assertJSONEqual(self.client.get(url).content, {'is_favorited': False})
+        self.assertEqual(self.client.put(url, {'is_favorited': 'true'}, format='json').status_code, 400)
+        for _ in range(2):
+            response = self.client.put(url, {'is_favorited': True}, format='json')
+            self.assertJSONEqual(response.content, {'is_favorited': True})
+        self.assertJSONEqual(self.client.get(url).content, {'is_favorited': True})
+
+        self.authenticate(self.owner)
+        self.assertJSONEqual(self.client.get(url).content, {'is_favorited': False})
+        self.authenticate(self.other)
+        response = self.client.put(url, {'is_favorited': False}, format='json')
+        self.assertJSONEqual(response.content, {'is_favorited': False})
+        self.assertFalse(self.item.liked_by.exists())
+
     def create_item(self, **changes):
         return Item.objects.create(**{**self.data, 'owner': self.owner, **changes})
 

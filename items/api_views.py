@@ -1,11 +1,12 @@
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
-from rest_framework.permissions import SAFE_METHODS, IsAuthenticatedOrReadOnly
+from rest_framework.permissions import SAFE_METHODS, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
@@ -91,3 +92,23 @@ class ItemDetailView(RetrieveModelMixin, ItemAPIView):
             return Response({'detail': 'Item terkait transaksi dan tidak dapat dihapus.'},
                             status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ItemFavoriteView(GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer]
+
+    def get(self, request, pk):
+        item = get_object_or_404(Item, pk=pk)
+        return Response({'is_favorited': item.liked_by.filter(pk=request.user.pk).exists()})
+
+    def put(self, request, pk):
+        favorite = request.data.get('is_favorited')
+        if not isinstance(favorite, bool):
+            raise ValidationError({'is_favorited': 'Expected a boolean.'})
+        item = get_object_or_404(Item, pk=pk)
+        if favorite:
+            item.liked_by.add(request.user)
+        else:
+            item.liked_by.remove(request.user)
+        return Response({'is_favorited': favorite})
