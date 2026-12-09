@@ -1,3 +1,4 @@
+
 from django.urls import path
 from django.views.generic import RedirectView
 from . import views, api
@@ -10,6 +11,7 @@ app_name = "transactions"
 urlpatterns = [
     path("api/", MobileTransactionsView.as_view(), name="mobile_api"),
     path("wanted/<str:order_id>/", wanted_detail, name="wanted_detail"),
+
     path(
         "",
         views.transaction_home,
@@ -46,13 +48,11 @@ urlpatterns = [
         name="transaction_history",
     ),
 
-
     path(
         "detail/<str:order_id>/",
         views.transaction_detail,
         name="transaction_detail",
     ),
-
 
     path(
         "app/",
@@ -96,6 +96,10 @@ urlpatterns = [
         name="midtrans_notification",
     ),
 
+    # =========================
+    # API TRANSACTIONS
+    # =========================
+
     path(
         "api/cart/",
         api.cart_api,
@@ -106,6 +110,13 @@ urlpatterns = [
         "api/addresses/",
         api.address_list_api,
         name="address_list_api",
+    ),
+
+    # Direct checkout dari halaman detail barang
+    path(
+        "api/buy/<int:item_id>/",
+        api.direct_checkout_api,
+        name="direct_checkout_api",
     ),
 
     path(
@@ -137,8 +148,6 @@ urlpatterns = [
         api.transaction_qris_image_api,
         name="transaction_qris_image_api",
     ),
-
-
 
     path(
         "api/<str:order_id>/",

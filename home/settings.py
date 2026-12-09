@@ -11,7 +11,6 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
-from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -29,10 +28,6 @@ load_dotenv(BASE_DIR / ".env")
 # SECURITY WARNING: keep the secret key used in production secret!
 PRODUCTION = os.getenv('PRODUCTION', 'False').lower() == 'true'
 SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-local-development-only')
-if PRODUCTION and SECRET_KEY == 'django-insecure-local-development-only':
-    from django.core.exceptions import ImproperlyConfigured
-
-    raise ImproperlyConfigured('SECRET_KEY must be configured in production.')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Development serves MEDIA_URL through home/urls.py; production needs its own media storage/server.
@@ -44,13 +39,7 @@ USE_CLOUDINARY = all(os.getenv(name, '').strip() for name in (
     'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET',
 ))
 
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-    "10.0.2.2",  # Android emulator -> host machine during local development.
-    "muhammad-adib51-yelloved.pws.cs.ui.ac.id",
-    "cindy-olivia-yelloved.pws.cs.ui.ac.id",
-]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "muhammad-adib51-yelloved.pws.cs.ui.ac.id", "cindy-olivia-yelloved.pws.cs.ui.ac.id", "10.0.2.2",]
 CSRF_TRUSTED_ORIGINS = [
     "https://muhammad-adib51-yelloved.pws.cs.ui.ac.id",
     "https://cindy-olivia-yelloved.pws.cs.ui.ac.id",
@@ -67,7 +56,6 @@ INSTALLED_APPS = [
     'corsheaders',
     'rest_framework',
     'rest_framework.authtoken',
-    'knox',
     *(["cloudinary_storage"] if USE_CLOUDINARY else []),
     "django.contrib.staticfiles",
     *(["cloudinary"] if USE_CLOUDINARY else []),
@@ -93,38 +81,6 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'home.urls'
-
-# Hashed, expiring tokens are used by mobile; session auth remains for the web UI.
-REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'knox.auth.TokenAuthentication',
-        'rest_framework.authentication.SessionAuthentication',
-    ],
-    'DEFAULT_THROTTLE_CLASSES': [
-        'rest_framework.throttling.ScopedRateThrottle',
-    ],
-    'DEFAULT_THROTTLE_RATES': {
-        'auth_login': '5/minute',
-        'auth_register': '3/hour',
-    },
-}
-
-REST_KNOX = {
-    'TOKEN_TTL': timedelta(hours=12),
-    'TOKEN_LIMIT_PER_USER': 5,
-    'AUTO_REFRESH': False,
-}
-
-# Flutter Web runs in a browser and therefore needs CORS. Native Android/iOS
-# clients do not use CORS. Keep local development permissive and production
-# origins explicitly allow-listed through the PWS environment variables.
-CORS_ALLOW_ALL_ORIGINS = not PRODUCTION
-if PRODUCTION:
-    CORS_ALLOWED_ORIGINS = [
-        origin.strip()
-        for origin in os.getenv('CORS_ALLOWED_ORIGINS', '').split(',')
-        if origin.strip()
-    ]
 
 # Keep the built-in authentication views on routes that exist in this project.
 LOGIN_REDIRECT_URL = 'account_profile:profile'
@@ -255,20 +211,19 @@ MIDTRANS_CLIENT_KEY = os.getenv("MIDTRANS_CLIENT_KEY", "")
 MIDTRANS_SERVER_KEY = os.getenv("MIDTRANS_SERVER_KEY", "")
 MIDTRANS_IS_PRODUCTION = False
 
-# Flutter Web picks a random port on every `flutter run`. Local development
-# always accepts any localhost port; production does so only when
-# CORS_ALLOW_LOCALHOST=true is set, so a deployed backend can serve a Flutter
-# Web app running on a developer's machine.
-CORS_ALLOW_LOCALHOST = os.getenv('CORS_ALLOW_LOCALHOST', 'False').lower() == 'true'
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:51801",
+]
+
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://localhost:\d+$",
     r"^http://127\.0\.0\.1:\d+$",
-] if (not PRODUCTION or CORS_ALLOW_LOCALHOST) else []
+]
 
-# PWS terminates TLS and forwards the original scheme in this header.
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-SECURE_SSL_REDIRECT = PRODUCTION
-SESSION_COOKIE_SECURE = PRODUCTION
-CSRF_COOKIE_SECURE = PRODUCTION
-SECURE_CONTENT_TYPE_NOSNIFF = True
-X_FRAME_OPTIONS = 'DENY'
+    
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+}
