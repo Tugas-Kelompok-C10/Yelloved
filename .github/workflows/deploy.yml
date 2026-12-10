@@ -27,7 +27,11 @@ jobs:
           echo "Current branch: $current_branch"
 
           # Push current branch to PWS main branch
-          push_output=$(git push $PWS_URL $current_branch:main 2>&1)
+          if [[ -z "$PWS_URL" ]]; then
+            echo "Update the PWS_URL GitHub Actions secret with the new project's PWS push URL and credentials."
+            exit 1
+          fi
+          push_output=$(git push "$PWS_URL" "$current_branch:main" 2>&1)
           if [[ $? -ne 0 ]]; then
             echo "Push failed with output: $push_output"
             echo "Error: Unable to push changes. Please check the error message above and resolve any conflicts manually."

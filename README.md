@@ -153,7 +153,7 @@ Contoh: `POST /account/api/mobile/login/` dengan JSON `{"username":"adib","passw
 
 ## Links
 
-- Deployment PWS: https://cindy-olivia-yelloved.pws.cs.ui.ac.id/
+- Deployment PWS: https://muhammad-adib51-yelloved.pws.cs.ui.ac.id/
 - Figma: https://www.figma.com/design/vX59epB4suKi9Hn0AvAlCm/Desktop?m=auto&t=lBfJytlKiMLzHr9P-6
 
 ## AI Disclosure
